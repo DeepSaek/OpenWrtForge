@@ -7,13 +7,14 @@ APK_FEEDS_CONFIG="${REPO_ROOT}/config/external-apk-feeds.txt"
 CACHE_EXT_DIR="${REPO_ROOT}/.cache/external"
 WORK_EXT_DIR="${REPO_ROOT}/.work/external-packages"
 SUMMARY_FILE="${REPO_ROOT}/.work/external-summary.txt"
+PINNED_FILE="${REPO_ROOT}/.work/external-pinned.txt"
 
 : "${PKG_ARCH:?Missing PKG_ARCH}"
 : "${PKG_EXT:?Missing PKG_EXT}"
 
 mkdir -p "$CACHE_EXT_DIR" "$WORK_EXT_DIR"
-rm -rf "$WORK_EXT_DIR"/* "$SUMMARY_FILE"
-touch "$SUMMARY_FILE"
+rm -rf "$WORK_EXT_DIR"/* "$SUMMARY_FILE" "$PINNED_FILE"
+touch "$SUMMARY_FILE" "$PINNED_FILE"
 
 [[ -f "$EXT_CONFIG" ]] || true
 
@@ -32,6 +33,7 @@ while IFS= read -r raw_line || [[ -n "$raw_line" ]]; do
 
   repo="$(printf '%s' "$line" | awk '{print $1}')"
   ref="$(printf '%s' "$line" | awk '{print $2}')"
+  mode="$(printf '%s' "$line" | awk '{print $3}')"
   ref="${ref:-latest}"
 
   if [[ "$ref" == "latest" ]]; then
@@ -98,6 +100,9 @@ PY
       downloaded=$(( downloaded + 1 ))
     fi
     cp -f "$target_file" "${WORK_EXT_DIR}/${asset_name}"
+    if [[ "$mode" == "pin" ]]; then
+      echo "$asset_name" >> "$PINNED_FILE"
+    fi
   done
 
   echo "Prepared ${repo}@${tag}: ${#matched_assets[@]} package(s) (reused=${reused}, downloaded=${downloaded})" >&2

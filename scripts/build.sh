@@ -132,11 +132,15 @@ for pkg_src_dir in "$EXT_PKG_DIR" "$CUSTOM_PKG_DIR"; do
 done
 
 # Normalize .apk filenames in packages/ to exact "<name>-<version>.apk" required by apk index lookup.
-# (GitHub Releases sanitizes '~' to '.', and third-party releases often append '_<arch>' suffixes.)
+# Also collect exact "<name>=<version>" pins for packages marked with "pin" in external-releases.txt.
+PINNED_LIST_FILE="${WORK_DIR}/external-pinned.txt"
+PIN_MAP_FILE="${WORK_DIR}/pinned-versions.txt"
+: > "$PIN_MAP_FILE"
 APK_BIN="${IB_PATH}/staging_dir/host/bin/apk"
 if [[ -x "$APK_BIN" && -d "${IB_PATH}/packages" ]]; then
   while IFS= read -r -d '' apk_file; do
-    canonical_name="$(
+    base_name="$(basename "$apk_file")"
+    meta="$(
       "$APK_BIN" adbdump "$apk_file" 2>/dev/null | python3 -c '
 import sys
 name = version = None
@@ -156,14 +160,20 @@ for line in sys.stdin:
     if name and version:
         break
 if name and version:
-    print(f"{name}-{version}.apk")
+    print(f"{name}\t{version}")
 ' || true
     )"
-    if [[ -n "$canonical_name" ]]; then
+    if [[ -n "$meta" ]]; then
+      pkg_name="${meta%%$'\t'*}"
+      pkg_ver="${meta#*$'\t'}"
+      canonical_name="${pkg_name}-${pkg_ver}.apk"
+      if [[ -f "$PINNED_LIST_FILE" ]] && grep -Fxq "$base_name" "$PINNED_LIST_FILE"; then
+        echo "${pkg_name}=${pkg_ver}" >> "$PIN_MAP_FILE"
+      fi
       target_path="$(dirname "$apk_file")/${canonical_name}"
       if [[ "$apk_file" != "$target_path" ]]; then
         mv -f "$apk_file" "$target_path"
-        echo "Normalized APK filename: $(basename "$apk_file") -> ${canonical_name}"
+        echo "Normalized APK filename: ${base_name} -> ${canonical_name}"
       fi
     fi
   done < <(find "${IB_PATH}/packages" -maxdepth 1 -type f -name '*.apk' -print0)
@@ -221,6 +231,24 @@ fi
 
 PACKAGES="$(read_list_file "$PACKAGES_FILE")"
 DISABLED_SERVICES="$(read_list_file "$DISABLED_SERVICES_FILE")"
+
+# Apply exact "pkg=version" pins for packages marked with "pin" in external-releases.txt.
+if [[ -n "$PACKAGES" && -s "$PIN_MAP_FILE" ]]; then
+  declare -A PIN_MAP=()
+  while IFS='=' read -r p_name p_ver; do
+    [[ -n "$p_name" && -n "$p_ver" ]] && PIN_MAP["$p_name"]="$p_ver"
+  done < "$PIN_MAP_FILE"
+  PINNED_PACKAGES=""
+  for tok in $PACKAGES; do
+    if [[ -n "${PIN_MAP[$tok]:-}" ]]; then
+      echo "Pinning package from external source: ${tok}=${PIN_MAP[$tok]}"
+      PINNED_PACKAGES+="${tok}=${PIN_MAP[$tok]} "
+    else
+      PINNED_PACKAGES+="${tok} "
+    fi
+  done
+  PACKAGES="${PINNED_PACKAGES% }"
+fi
 
 MAKE_ARGS=( "image" "PROFILE=${PROFILE}" )
 if [[ -n "$PACKAGES" ]]; then

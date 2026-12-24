@@ -15,7 +15,7 @@ luci-i18n-argon-config-zh-cn
 luci-app-ttyd
 luci-i18n-ttyd-zh-cn
 
-# Tailscale 及 LuCI 面板（OpenWrt 官方源）
+# Tailscale 核心（官方源）及上游最新版 LuCI 面板（Tokisaki-Galaxy/luci-app-tailscale-community）
 tailscale
 luci-app-tailscale-community
 luci-i18n-tailscale-community-zh-cn
