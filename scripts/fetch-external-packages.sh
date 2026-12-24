@@ -40,20 +40,21 @@ while IFS= read -r raw_line || [[ -n "$raw_line" ]]; do
   fi
 
   echo "Fetching release metadata: ${repo} (${ref})" >&2
-  rel_json="$(gh_api "$api_url")"
+  rel_json_file="${WORK_EXT_DIR}/.release.json"
+  gh_api "$api_url" > "$rel_json_file"
 
-  tag="$(printf '%s' "$rel_json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])')"
+  tag="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tag_name"])' "$rel_json_file")"
   repo_slug="${repo//\//__}"
   dest_dir="${CACHE_EXT_DIR}/${repo_slug}/${tag}/${PKG_ARCH}_${PKG_EXT}"
   mkdir -p "$dest_dir"
 
   mapfile -t matched_assets < <(
-    printf '%s' "$rel_json" | python3 - "$PKG_ARCH" "$PKG_EXT" <<'PY'
-import json, re, sys
+    python3 - "$rel_json_file" "$PKG_ARCH" "$PKG_EXT" <<'PY'
+import json, sys
 
-arch = sys.argv[1]
-ext = sys.argv[2]
-data = json.load(sys.stdin)
+rel_path, arch, ext = sys.argv[1], sys.argv[2], sys.argv[3]
+with open(rel_path, "r", encoding="utf-8") as f:
+    data = json.load(f)
 
 arch_suffix = f"_{arch}.{ext}"
 selected = []
@@ -74,6 +75,7 @@ for name, url in sorted(selected):
     print(f"{name}\t{url}")
 PY
   )
+  rm -f "$rel_json_file"
 
   if (( ${#matched_assets[@]} == 0 )); then
     echo "ERROR: No matching .${PKG_EXT} assets for arch '${PKG_ARCH}' in ${repo}@${tag}" >&2
