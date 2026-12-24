@@ -2,4 +2,3 @@
 # 追加 pin 表示强制锁定安装该来源的版本（用于覆盖官方源中版本号规则更高的同名包）
 fw876/helloworld latest
 jerrykuku/luci-theme-argon latest
-Tokisaki-Galaxy/luci-app-tailscale-community latest pin
