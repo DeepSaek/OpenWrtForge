@@ -53,6 +53,9 @@ unzip
 coreutils-base64
 coreutils-nohup
 coreutils-stat
+nano
+htop
+tcpdump-mini
 shadow
 kmod-inet-diag
 kmod-nf-conncount

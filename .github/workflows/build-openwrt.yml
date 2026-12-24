@@ -63,7 +63,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install build dependencies
         run: |
@@ -83,13 +83,13 @@ jobs:
         run: bash scripts/resolve.sh
 
       - name: Restore ImageBuilder cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .cache/ib
           key: openwrt-ib-${{ steps.resolve.outputs.version }}-${{ steps.resolve.outputs.target }}-${{ steps.resolve.outputs.subtarget }}-${{ steps.resolve.outputs.ib_file }}
 
       - name: Restore external Release package cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .cache/external
           key: openwrt-ext-${{ steps.resolve.outputs.version }}-${{ steps.resolve.outputs.pkg_arch }}-${{ steps.resolve.outputs.pkg_ext }}-${{ steps.resolve.outputs.external_hash }}
@@ -97,7 +97,7 @@ jobs:
             openwrt-ext-${{ steps.resolve.outputs.version }}-${{ steps.resolve.outputs.pkg_arch }}-${{ steps.resolve.outputs.pkg_ext }}-
 
       - name: Restore package download cache (dl)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .cache/dl
           key: openwrt-dl-${{ steps.resolve.outputs.version }}-${{ steps.resolve.outputs.target }}-${{ steps.resolve.outputs.subtarget }}-${{ steps.resolve.outputs.packages_hash }}
@@ -123,7 +123,7 @@ jobs:
 
       - name: Upload firmware artifact
         if: ${{ github.event_name == 'workflow_dispatch' && !inputs.publish_release }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: openwrt-${{ steps.resolve.outputs.version }}-${{ steps.resolve.outputs.target }}-${{ steps.resolve.outputs.subtarget }}-${{ steps.resolve.outputs.profile }}
           path: dist/

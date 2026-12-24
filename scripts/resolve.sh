@@ -135,6 +135,11 @@ if [[ "$PKG_EXT" == "apk" && -f "$APK_FEEDS_CONFIG" ]]; then
 import re, sys, urllib.parse, urllib.request
 
 cfg_path, arch = sys.argv[1], sys.argv[2]
+def ver_key(filename, pkg):
+    ver = filename[len(pkg) + 1 : -4]
+    parts = re.split(r"(\d+)", ver)
+    return tuple((0, int(p)) if p.isdigit() else (1, p) for p in parts if p)
+
 cache = {}
 out = []
 with open(cfg_path, "r", encoding="utf-8") as f:
@@ -154,7 +159,7 @@ with open(cfg_path, "r", encoding="utf-8") as f:
             hrefs = re.findall(r'href="([^"]+)"', html)
             cache[base_url] = [urllib.parse.unquote(h) for h in hrefs]
         pat = re.compile(rf"^{re.escape(pkg)}-[0-9][^/]*\.apk$")
-        matches = sorted({h for h in cache[base_url] if pat.match(h)})
+        matches = sorted({h for h in cache[base_url] if pat.match(h)}, key=lambda fn: ver_key(fn, pkg))
         if not matches:
             print(f"ERROR: Package '{pkg}' not found at {base_url}/", file=sys.stderr)
             sys.exit(1)
