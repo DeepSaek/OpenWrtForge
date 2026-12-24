@@ -114,6 +114,44 @@ for pkg_src_dir in "$EXT_PKG_DIR" "$CUSTOM_PKG_DIR"; do
   fi
 done
 
+# Normalize .apk filenames in packages/ to exact "<name>-<version>.apk" required by apk index lookup.
+# (GitHub Releases sanitizes '~' to '.', and third-party releases often append '_<arch>' suffixes.)
+APK_BIN="${IB_PATH}/staging_dir/host/bin/apk"
+if [[ -x "$APK_BIN" && -d "${IB_PATH}/packages" ]]; then
+  while IFS= read -r -d '' apk_file; do
+    canonical_name="$(
+      "$APK_BIN" adbdump "$apk_file" 2>/dev/null | python3 -c '
+import sys
+name = version = None
+in_info = False
+for line in sys.stdin:
+    if line.startswith("info:"):
+        in_info = True
+        continue
+    if in_info and line.strip() and not line.startswith(" "):
+        in_info = False
+    s = line.strip()
+    if in_info or not line.startswith(" "):
+        if s.startswith("name:") and name is None:
+            name = s.split(":", 1)[1].strip().strip("\"\x27")
+        elif s.startswith("version:") and version is None:
+            version = s.split(":", 1)[1].strip().strip("\"\x27")
+    if name and version:
+        break
+if name and version:
+    print(f"{name}-{version}.apk")
+' || true
+    )"
+    if [[ -n "$canonical_name" ]]; then
+      target_path="$(dirname "$apk_file")/${canonical_name}"
+      if [[ "$apk_file" != "$target_path" ]]; then
+        mv -f "$apk_file" "$target_path"
+        echo "Normalized APK filename: $(basename "$apk_file") -> ${canonical_name}"
+      fi
+    fi
+  done < <(find "${IB_PATH}/packages" -maxdepth 1 -type f -name '*.apk' -print0)
+fi
+
 # Stage custom rootfs overlay files (exclude .gitkeep).
 STAGE_FILES="${WORK_DIR}/files-staging"
 mkdir -p "$STAGE_FILES"

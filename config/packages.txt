@@ -5,6 +5,8 @@
 -dnsmasq
 dnsmasq-full
 
-# fw876/helloworld（SSR Plus+ 及简体中文语言包）
+# fw876/helloworld（SSR Plus+ 及简体中文语言包、核心组件）
 luci-app-ssr-plus
 luci-i18n-ssr-plus-zh-cn
+xray-core
+mihomo
