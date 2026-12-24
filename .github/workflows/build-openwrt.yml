@@ -1,0 +1,107 @@
+name: Build OpenWrt
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "OpenWrt release version (leave empty or 'latest' for latest stable)"
+        required: false
+        default: ""
+        type: string
+      target:
+        description: "Target (overrides config/target.env)"
+        required: false
+        default: ""
+        type: string
+      subtarget:
+        description: "Subtarget (overrides config/target.env)"
+        required: false
+        default: ""
+        type: string
+      profile:
+        description: "Device profile (overrides config/target.env)"
+        required: false
+        default: ""
+        type: string
+      rootfs_partsize:
+        description: "Rootfs partition size in MB (leave empty for default)"
+        required: false
+        default: ""
+        type: string
+  push:
+    branches:
+      - main
+    paths:
+      - "config/**"
+      - "files/**"
+      - "custom-packages/**"
+      - "scripts/**"
+      - ".github/workflows/build-openwrt.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: openwrt-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build OpenWrt (ImageBuilder)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            ca-certificates curl file gawk make python3 rsync unzip xz-utils zstd
+
+      - name: Resolve OpenWrt release and ImageBuilder
+        id: resolve
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_TARGET: ${{ inputs.target }}
+          INPUT_SUBTARGET: ${{ inputs.subtarget }}
+          INPUT_PROFILE: ${{ inputs.profile }}
+          INPUT_ROOTFS_PARTSIZE: ${{ inputs.rootfs_partsize }}
+        run: bash scripts/resolve.sh
+
+      - name: Restore ImageBuilder cache
+        uses: actions/cache@v4
+        with:
+          path: .cache/ib
+          key: openwrt-ib-${{ steps.resolve.outputs.version }}-${{ steps.resolve.outputs.target }}-${{ steps.resolve.outputs.subtarget }}-${{ steps.resolve.outputs.ib_file }}
+
+      - name: Restore package download cache (dl)
+        uses: actions/cache@v4
+        with:
+          path: .cache/dl
+          key: openwrt-dl-${{ steps.resolve.outputs.version }}-${{ steps.resolve.outputs.target }}-${{ steps.resolve.outputs.subtarget }}-${{ steps.resolve.outputs.packages_hash }}
+          restore-keys: |
+            openwrt-dl-${{ steps.resolve.outputs.version }}-${{ steps.resolve.outputs.target }}-${{ steps.resolve.outputs.subtarget }}-
+
+      - name: Build firmware image
+        env:
+          OPENWRT_VERSION: ${{ steps.resolve.outputs.version }}
+          TARGET: ${{ steps.resolve.outputs.target }}
+          SUBTARGET: ${{ steps.resolve.outputs.subtarget }}
+          PROFILE: ${{ steps.resolve.outputs.profile }}
+          ROOTFS_PARTSIZE: ${{ steps.resolve.outputs.rootfs_partsize }}
+          BASE_URL: ${{ steps.resolve.outputs.base_url }}
+          IB_FILE: ${{ steps.resolve.outputs.ib_file }}
+          IB_DIR: ${{ steps.resolve.outputs.ib_dir }}
+          IB_URL: ${{ steps.resolve.outputs.ib_url }}
+        run: bash scripts/build.sh
+
+      - name: Upload firmware artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: openwrt-${{ steps.resolve.outputs.version }}-${{ steps.resolve.outputs.target }}-${{ steps.resolve.outputs.subtarget }}-${{ steps.resolve.outputs.profile }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14

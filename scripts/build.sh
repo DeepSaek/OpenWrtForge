@@ -1,0 +1,183 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CACHE_IB_DIR="${REPO_ROOT}/.cache/ib"
+CACHE_DL_DIR="${REPO_ROOT}/.cache/dl"
+WORK_DIR="${REPO_ROOT}/.work"
+DIST_DIR="${REPO_ROOT}/dist"
+FILES_DIR="${REPO_ROOT}/files"
+CUSTOM_PKG_DIR="${REPO_ROOT}/custom-packages"
+PACKAGES_FILE="${REPO_ROOT}/config/packages.txt"
+DISABLED_SERVICES_FILE="${REPO_ROOT}/config/disabled-services.txt"
+
+: "${OPENWRT_VERSION:?Missing OPENWRT_VERSION}"
+: "${TARGET:?Missing TARGET}"
+: "${SUBTARGET:?Missing SUBTARGET}"
+: "${PROFILE:?Missing PROFILE}"
+: "${BASE_URL:?Missing BASE_URL}"
+: "${IB_FILE:?Missing IB_FILE}"
+: "${IB_DIR:?Missing IB_DIR}"
+: "${IB_URL:?Missing IB_URL}"
+ROOTFS_PARTSIZE="${ROOTFS_PARTSIZE:-}"
+
+read_list_file() {
+  local file="$1"
+  [[ -f "$file" ]] || return 0
+  tr -d '\r' < "$file" \
+    | sed -E 's/#.*$//; s/^[[:space:]]+//; s/[[:space:]]+$//' \
+    | grep -v '^$' \
+    | paste -sd' ' - || true
+}
+
+mkdir -p "$CACHE_IB_DIR" "$CACHE_DL_DIR" "$DIST_DIR"
+rm -rf "$WORK_DIR" "$DIST_DIR"/*
+mkdir -p "$WORK_DIR"
+
+ARCHIVE_PATH="${CACHE_IB_DIR}/${IB_FILE}"
+SUMS_PATH="${CACHE_IB_DIR}/sha256sums"
+
+verify_archive() {
+  [[ -f "$ARCHIVE_PATH" && -f "$SUMS_PATH" ]] || return 1
+  local line
+  line="$(awk -v f="$IB_FILE" '$2 == f || $2 == "*" f { print; exit }' "$SUMS_PATH")"
+  [[ -n "$line" ]] || return 1
+  (
+    cd "$CACHE_IB_DIR"
+    printf '%s\n' "$line" | sha256sum -c -
+  )
+}
+
+echo "Fetching sha256sums from ${BASE_URL}/sha256sums"
+curl -fsSL --retry 3 --retry-delay 2 "${BASE_URL}/sha256sums" -o "$SUMS_PATH"
+
+IB_CACHE_STATUS="hit"
+if ! verify_archive; then
+  IB_CACHE_STATUS="miss"
+  echo "Downloading ImageBuilder: ${IB_URL}"
+  curl -fL --retry 3 --retry-delay 2 "$IB_URL" -o "${ARCHIVE_PATH}.tmp"
+  mv "${ARCHIVE_PATH}.tmp" "$ARCHIVE_PATH"
+  verify_archive
+else
+  echo "Using cached ImageBuilder: ${ARCHIVE_PATH}"
+fi
+
+echo "Extracting ${IB_FILE}..."
+case "$IB_FILE" in
+  *.tar.zst)
+    tar --zstd -xf "$ARCHIVE_PATH" -C "$WORK_DIR"
+    ;;
+  *.tar.xz)
+    tar -xJf "$ARCHIVE_PATH" -C "$WORK_DIR"
+    ;;
+  *)
+    echo "ERROR: Unsupported archive format: ${IB_FILE}" >&2
+    exit 1
+    ;;
+esac
+
+IB_PATH="${WORK_DIR}/${IB_DIR}"
+if [[ ! -d "$IB_PATH" ]]; then
+  echo "ERROR: Extracted directory not found: ${IB_PATH}" >&2
+  exit 1
+fi
+
+# Preserve any pre-populated files inside ImageBuilder's dl/, then symlink dl/ to cached dir.
+if [[ -d "${IB_PATH}/dl" && ! -L "${IB_PATH}/dl" ]]; then
+  cp -an "${IB_PATH}/dl/." "${CACHE_DL_DIR}/" || true
+  rm -rf "${IB_PATH}/dl"
+fi
+ln -s "$CACHE_DL_DIR" "${IB_PATH}/dl"
+
+# Copy custom local packages (.apk / .ipk) if provided.
+CUSTOM_PKG_COUNT=0
+if [[ -d "$CUSTOM_PKG_DIR" ]]; then
+  mapfile -t custom_pkgs < <(find "$CUSTOM_PKG_DIR" -maxdepth 1 -type f \( -name '*.apk' -o -name '*.ipk' \) | sort)
+  CUSTOM_PKG_COUNT="${#custom_pkgs[@]}"
+  if (( CUSTOM_PKG_COUNT > 0 )); then
+    mkdir -p "${IB_PATH}/packages"
+    cp -f "${custom_pkgs[@]}" "${IB_PATH}/packages/"
+    echo "Copied ${CUSTOM_PKG_COUNT} custom package(s) into packages/."
+  fi
+fi
+
+# Stage custom rootfs overlay files (exclude .gitkeep).
+STAGE_FILES="${WORK_DIR}/files-staging"
+mkdir -p "$STAGE_FILES"
+FILES_ARG=()
+if [[ -d "$FILES_DIR" ]]; then
+  rsync -a --exclude='.gitkeep' "${FILES_DIR}/" "${STAGE_FILES}/"
+  if [[ -n "$(find "$STAGE_FILES" -mindepth 1 | head -n 1)" ]]; then
+    FILES_ARG=( "FILES=${STAGE_FILES}" )
+    echo "Staging custom files from files/."
+  fi
+fi
+
+PACKAGES="$(read_list_file "$PACKAGES_FILE")"
+DISABLED_SERVICES="$(read_list_file "$DISABLED_SERVICES_FILE")"
+
+MAKE_ARGS=( "image" "PROFILE=${PROFILE}" )
+if [[ -n "$PACKAGES" ]]; then
+  MAKE_ARGS+=( "PACKAGES=${PACKAGES}" )
+fi
+if [[ -n "$DISABLED_SERVICES" ]]; then
+  MAKE_ARGS+=( "DISABLED_SERVICES=${DISABLED_SERVICES}" )
+fi
+if [[ -n "$ROOTFS_PARTSIZE" ]]; then
+  MAKE_ARGS+=( "ROOTFS_PARTSIZE=${ROOTFS_PARTSIZE}" )
+fi
+if (( ${#FILES_ARG[@]} > 0 )); then
+  MAKE_ARGS+=( "${FILES_ARG[@]}" )
+fi
+
+echo "Building OpenWrt ${OPENWRT_VERSION} (${TARGET}/${SUBTARGET}, profile=${PROFILE})"
+echo "Make args: ${MAKE_ARGS[*]}"
+
+BUILD_START="$(date +%s)"
+make -C "$IB_PATH" "${MAKE_ARGS[@]}"
+BUILD_END="$(date +%s)"
+BUILD_SECONDS="$(( BUILD_END - BUILD_START ))"
+
+OUTPUT_DIR="${IB_PATH}/bin/targets/${TARGET}/${SUBTARGET}"
+if [[ ! -d "$OUTPUT_DIR" ]]; then
+  echo "ERROR: Build output directory not found: ${OUTPUT_DIR}" >&2
+  exit 1
+fi
+
+rsync -a --exclude='packages/' "${OUTPUT_DIR}/" "${DIST_DIR}/"
+
+echo "Cache usage:"
+du -sh "$CACHE_IB_DIR" "$CACHE_DL_DIR" || true
+echo "Sample cached dl files:"
+find "$CACHE_DL_DIR" -maxdepth 3 -type f | head -n 20 || true
+
+echo "Built artifacts:"
+ls -lh "$DIST_DIR"
+
+if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+  {
+    echo "## OpenWrt ${OPENWRT_VERSION} 构建完成"
+    echo ""
+    echo "| 项目 | 值 |"
+    echo "| --- | --- |"
+    echo "| 版本 | \`${OPENWRT_VERSION}\` |"
+    echo "| 目标 | \`${TARGET}/${SUBTARGET}\` |"
+    echo "| Profile | \`${PROFILE}\` |"
+    echo "| 根分区大小 | \`${ROOTFS_PARTSIZE:-官方默认}\` |"
+    echo "| ImageBuilder 缓存 | \`${IB_CACHE_STATUS}\` |"
+    echo "| 打包耗时 | \`${BUILD_SECONDS}s\` |"
+    echo "| 追加/移除包 | \`${PACKAGES:-无（官方默认）}\` |"
+    echo "| 禁用服务 | \`${DISABLED_SERVICES:-无}\` |"
+    echo "| 本地自定义包数量 | \`${CUSTOM_PKG_COUNT}\` |"
+    echo ""
+    echo "### 产物文件"
+    echo ""
+    echo "| 文件名 | 大小 |"
+    echo "| --- | --- |"
+    while IFS= read -r f; do
+      fname="$(basename "$f")"
+      fsize="$(du -h "$f" | cut -f1)"
+      echo "| \`${fname}\` | \`${fsize}\` |"
+    done < <(find "$DIST_DIR" -maxdepth 1 -type f | sort)
+  } >> "$GITHUB_STEP_SUMMARY"
+fi

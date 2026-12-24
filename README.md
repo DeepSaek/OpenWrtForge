@@ -1,0 +1,27 @@
+# OpenWrtForge
+
+基于官方 **OpenWrt Release + ImageBuilder** 的 GitHub Actions 快速构建仓库。
+
+## 为什么不用每次从零编译
+
+官方 Release 已经编译好内核、基础系统与官方源软件包。本仓库采用 **ImageBuilder + 双层缓存** 的方式打包固件：
+
+1. **ImageBuilder 压缩包缓存**（`.cache/ib`）：按 `version + target + subtarget` 命中缓存，免去重复下载。
+2. **软件包缓存**（`.cache/dl`）：同时兼容 OpenWrt 25.12+ 的 `apk` 与 24.10 及更早版本的 `opkg`。新增插件时只下载增量包。
+3. **后续扩展路线**：如果后续需要加入官方源没有的第三方插件，只需引入 **OpenWrt SDK** 单独编译并缓存对应 `.apk` / `.ipk`，再放入 `custom-packages/` 由 ImageBuilder 统一打包，依然无需从零编译完整源码。
+
+## 目录说明
+
+- `config/target.env`：版本策略（默认 `latest` 自动拉取最新正式 Release）、目标架构与 Profile、根分区大小。
+- `config/packages.txt`：需要追加或移除的官方源软件包（每行一个，`-pkg` 表示移除默认包）。
+- `config/disabled-services.txt`：首启默认禁用的服务列表。
+- `files/`：覆盖到固件根文件系统的配置与脚本（如 `files/etc/uci-defaults/`）。
+- `custom-packages/`：第三方或自编 `.apk` / `.ipk` 包存放目录。
+- `scripts/resolve.sh`：自动解析最新正式版 Release 与 ImageBuilder 下载地址（兼容 `.tar.zst` 与 `.tar.xz`）。
+- `scripts/build.sh`：校验下载、挂载缓存、执行 ImageBuilder 打包并输出构建摘要。
+
+## 使用方式
+
+- 推送 `config/`、`files/`、`custom-packages/`、`scripts/` 或工作流文件的改动到 `main` 分支即可自动触发构建。
+- 也可以在 GitHub Actions 页面手动触发 `Build OpenWrt`，临时覆盖版本号、目标设备或分区大小。
+- 构建完成后可在对应运行记录的 Artifacts 中下载固件、`sha256sums` 与清单文件。
