@@ -102,6 +102,7 @@ jobs:
       - name: Build firmware image
         env:
           GH_TOKEN: ${{ github.token }}
+          ROOT_PASSWORD: ${{ secrets.ROOT_PASSWORD }}
           OPENWRT_VERSION: ${{ steps.resolve.outputs.version }}
           TARGET: ${{ steps.resolve.outputs.target }}
           SUBTARGET: ${{ steps.resolve.outputs.subtarget }}

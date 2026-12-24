@@ -158,10 +158,30 @@ mkdir -p "$STAGE_FILES"
 FILES_ARG=()
 if [[ -d "$FILES_DIR" ]]; then
   rsync -a --exclude='.gitkeep' "${FILES_DIR}/" "${STAGE_FILES}/"
-  if [[ -n "$(find "$STAGE_FILES" -mindepth 1 | head -n 1)" ]]; then
-    FILES_ARG=( "FILES=${STAGE_FILES}" )
-    echo "Staging custom files from files/."
-  fi
+fi
+
+# Optionally inject root password hash from GitHub Secret ROOT_PASSWORD (never committed or logged).
+ROOT_PW_STATUS="空（未设置 ROOT_PASSWORD Secret）"
+if [[ -n "${ROOT_PASSWORD:-}" ]]; then
+  pw_hash="$(openssl passwd -5 "$ROOT_PASSWORD")"
+  mkdir -p "${STAGE_FILES}/etc/uci-defaults"
+  cat > "${STAGE_FILES}/etc/uci-defaults/98-set-root-password" <<EOF
+#!/bin/sh
+HASH='${pw_hash}'
+sed -i "s|^root:[^:]*:|root:\${HASH}:|" /etc/shadow
+exit 0
+EOF
+  chmod 0755 "${STAGE_FILES}/etc/uci-defaults/98-set-root-password"
+  ROOT_PW_STATUS="已通过 Secret 注入"
+fi
+
+if [[ -d "${STAGE_FILES}/etc/uci-defaults" ]]; then
+  find "${STAGE_FILES}/etc/uci-defaults" -type f -exec chmod 0755 {} +
+fi
+
+if [[ -n "$(find "$STAGE_FILES" -mindepth 1 | head -n 1)" ]]; then
+  FILES_ARG=( "FILES=${STAGE_FILES}" )
+  echo "Staging custom files from files/."
 fi
 
 PACKAGES="$(read_list_file "$PACKAGES_FILE")"
@@ -219,6 +239,7 @@ NOTES_FILE="${WORK_DIR}/release-notes.md"
   echo "| 打包耗时 | \`${BUILD_SECONDS}s\` |"
   echo "| 追加/移除包 | \`${PACKAGES:-无（官方默认）}\` |"
   echo "| 禁用服务 | \`${DISABLED_SERVICES:-无}\` |"
+  echo "| 默认 root 密码 | \`${ROOT_PW_STATUS}\` |"
   echo "| 外部 Release 包 | \`${EXT_SUMMARY:-无}\` |"
   echo "| 本地/外部包总数 | \`${CUSTOM_PKG_COUNT}\` |"
   echo ""

@@ -1,0 +1,17 @@
+#!/bin/sh
+
+# 时区设为 Asia/Shanghai
+uci -q set system.@system[0].zonename='Asia/Shanghai'
+uci -q set system.@system[0].timezone='CST-8'
+uci -q commit system
+
+# LuCI 界面默认语言设为简体中文
+uci -q set luci.main.lang='zh_cn'
+uci -q commit luci
+
+# 默认 LAN 管理地址设为 10.10.10.100
+uci -q set network.lan.ipaddr='10.10.10.100'
+uci -q set network.lan.netmask='255.255.255.0'
+uci -q commit network
+
+exit 0
