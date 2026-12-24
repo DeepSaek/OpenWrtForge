@@ -1,3 +1,4 @@
 # 外部 GitHub Release 预编译包来源（每行一个，格式：<owner/repo> <tag|latest>）
 # 构建时自动拉取匹配当前 OpenWrt 架构与包格式（.apk / .ipk）的预编译包，并按 tag 缓存
 fw876/helloworld latest
+jerrykuku/luci-theme-argon latest

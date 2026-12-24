@@ -5,8 +5,11 @@ uci -q set system.@system[0].zonename='Asia/Shanghai'
 uci -q set system.@system[0].timezone='CST-8'
 uci -q commit system
 
-# LuCI 界面默认语言设为简体中文
+# LuCI 界面默认语言设为简体中文，如已安装 Argon 主题则设为默认
 uci -q set luci.main.lang='zh_cn'
+if [ -d /www/luci-static/argon ]; then
+  uci -q set luci.main.mediaurlbase='/luci-static/argon'
+fi
 uci -q commit luci
 
 # 默认 LAN 管理地址设为 10.10.10.100

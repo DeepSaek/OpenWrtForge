@@ -6,9 +6,35 @@ luci
 luci-i18n-base-zh-cn
 luci-i18n-firewall-zh-cn
 
+# Argon 主题与配置界面（jerrykuku/luci-theme-argon）
+luci-theme-argon
+luci-app-argon-config
+luci-i18n-argon-config-zh-cn
+
 # 网页终端（ttyd）
 luci-app-ttyd
 luci-i18n-ttyd-zh-cn
+
+# 分流规则库与代理内核模块
+v2ray-geoip
+v2ray-geosite
+kmod-tun
+kmod-nft-socket
+kmod-nft-tproxy
+kmod-nft-compat
+
+# 虚拟机联动与常用运维工具
+qemu-ga
+virtio-console-helper
+bash
+curl
+lsblk
+parted
+block-mount
+mount-utils
+smartmontools
+smartd
+mdadm
 
 # 替换默认 dnsmasq 为 dnsmasq-full（luci-app-ssr-plus 依赖）
 -dnsmasq
