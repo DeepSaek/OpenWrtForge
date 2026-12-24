@@ -44,6 +44,13 @@ mount-utils
 smartmontools
 smartd
 mdadm
+unzip
+coreutils-base64
+coreutils-nohup
+coreutils-stat
+shadow
+kmod-inet-diag
+kmod-nf-conncount
 
 # 替换默认 dnsmasq 为 dnsmasq-full（luci-app-ssr-plus 依赖）
 -dnsmasq
