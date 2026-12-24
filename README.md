@@ -26,7 +26,6 @@
 
 ## 使用方式
 
-- 推送 `config/`、`files/`、`custom-packages/`、`scripts/` 或工作流文件的改动到 `main` 分支即可自动触发构建。
-- 也可以在 GitHub Actions 页面手动触发 `Build OpenWrt`，临时覆盖版本号、目标设备或分区大小。
-- 构建完成后默认直接发布至 GitHub Releases（标签格式 `openwrt-<版本>-<target>-<subtarget>-<profile>-b<运行号>`），避免重复上传 Artifacts。
+- 触发方式：推送 `config/`、`files/`、`custom-packages/`、`scripts/` 或工作流文件的改动到 `main` 分支自动构建、每天定时 `cron: 0 20 * * *`（UTC）构建，也支持在 GitHub Actions 页面手动触发 `Build OpenWrt`。
+- 构建完成后默认直接发布至 GitHub Releases（标签格式 `vYYYY.MM.DD`，同日重跑自动覆盖更新该标签），产物文件名保持当前仓库命名，Release 说明与旧版仓库一致；避免重复上传 Artifacts。
 - 手动触发时可通过 `publish_release` 开关决定发布位置：关闭后改为上传至 Actions Artifacts（保留 14 天）。

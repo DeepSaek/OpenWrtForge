@@ -342,35 +342,59 @@ find "$CACHE_DL_DIR" -maxdepth 3 -type f | head -n 20 || true
 echo "Built artifacts:"
 ls -lh "$DIST_DIR"
 
+LAN_IP="10.10.10.100"
+UCI_DEFAULTS_FILE="${FILES_DIR}/etc/uci-defaults/99-custom-defaults"
+if [[ -f "$UCI_DEFAULTS_FILE" ]]; then
+  parsed_ip="$(grep -oE "network\.lan\.ipaddr='[^']+'" "$UCI_DEFAULTS_FILE" | sed -E "s/.*'([^']+)'/\1/" | tail -n 1 || true)"
+  if [[ -n "$parsed_ip" ]]; then
+    LAN_IP="$parsed_ip"
+  fi
+fi
+BUILD_TIME_CN="$(TZ=Asia/Shanghai date +"%Y年%m月%d日%H时%M分")"
+
 NOTES_FILE="${WORK_DIR}/release-notes.md"
-{
-  echo "## OpenWrt ${OPENWRT_VERSION} 构建完成"
-  echo ""
-  echo "| 项目 | 值 |"
-  echo "| --- | --- |"
-  echo "| 版本 | \`${OPENWRT_VERSION}\` |"
-  echo "| 目标 | \`${TARGET}/${SUBTARGET}\` |"
-  echo "| Profile | \`${PROFILE}\` |"
-  echo "| 根分区大小 | \`${ROOTFS_PARTSIZE:-官方默认}\` |"
-  echo "| ImageBuilder 缓存 | \`${IB_CACHE_STATUS}\` |"
-  echo "| 打包耗时 | \`${BUILD_SECONDS}s\` |"
-  echo "| 追加/移除包 | \`${PACKAGES:-无（官方默认）}\` |"
-  echo "| 禁用服务 | \`${DISABLED_SERVICES:-无}\` |"
-  echo "| 默认 root 密码 | \`${ROOT_PW_STATUS}\` |"
-  echo "| 外部 Release 包 | \`${EXT_SUMMARY:-无}\` |"
-  echo "| 本地/外部包总数 | \`${CUSTOM_PKG_COUNT}\` |"
-  echo ""
-  echo "### 产物文件"
-  echo ""
-  echo "| 文件名 | 大小 |"
-  echo "| --- | --- |"
-  while IFS= read -r f; do
-    fname="$(basename "$f")"
-    fsize="$(du -h "$f" | cut -f1)"
-    echo "| \`${fname}\` | \`${fsize}\` |"
-  done < <(find "$DIST_DIR" -maxdepth 1 -type f | sort)
-} > "$NOTES_FILE"
+cat > "$NOTES_FILE" <<EOF
+💻 架构: ${PKG_ARCH}
+
+📂 源码: https://github.com/openwrt/openwrt
+
+🔗 标签: v${OPENWRT_VERSION}
+
+⏱️ 编译时间: ${BUILD_TIME_CN}
+
+🌐 管理地址: ${LAN_IP}
+
+👤 用户名: root
+
+🔒 密码: ${ROOT_PW_STATUS}
+EOF
 
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-  cat "$NOTES_FILE" >> "$GITHUB_STEP_SUMMARY"
+  {
+    echo "## OpenWrt ${OPENWRT_VERSION} 构建完成"
+    echo ""
+    echo "| 项目 | 值 |"
+    echo "| --- | --- |"
+    echo "| 版本 | \`${OPENWRT_VERSION}\` |"
+    echo "| 目标 | \`${TARGET}/${SUBTARGET}\` |"
+    echo "| Profile | \`${PROFILE}\` |"
+    echo "| 根分区大小 | \`${ROOTFS_PARTSIZE:-官方默认}\` |"
+    echo "| ImageBuilder 缓存 | \`${IB_CACHE_STATUS}\` |"
+    echo "| 打包耗时 | \`${BUILD_SECONDS}s\` |"
+    echo "| 追加/移除包 | \`${PACKAGES:-无（官方默认）}\` |"
+    echo "| 禁用服务 | \`${DISABLED_SERVICES:-无}\` |"
+    echo "| 默认 root 密码 | \`${ROOT_PW_STATUS}\` |"
+    echo "| 外部 Release 包 | \`${EXT_SUMMARY:-无}\` |"
+    echo "| 本地/外部包总数 | \`${CUSTOM_PKG_COUNT}\` |"
+    echo ""
+    echo "### 产物文件"
+    echo ""
+    echo "| 文件名 | 大小 |"
+    echo "| --- | --- |"
+    while IFS= read -r f; do
+      fname="$(basename "$f")"
+      fsize="$(du -h "$f" | cut -f1)"
+      echo "| \`${fname}\` | \`${fsize}\` |"
+    done < <(find "$DIST_DIR" -maxdepth 1 -type f | sort)
+  } >> "$GITHUB_STEP_SUMMARY"
 fi
