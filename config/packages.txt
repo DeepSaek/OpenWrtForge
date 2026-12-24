@@ -15,6 +15,15 @@ luci-i18n-argon-config-zh-cn
 luci-app-ttyd
 luci-i18n-ttyd-zh-cn
 
+# iStore 商店生态（istore.istoreos.com/repo-apk）
+luci-app-store
+luci-lib-taskd
+luci-lib-xterm
+taskd
+luci-app-quickstart
+luci-i18n-quickstart-zh-cn
+quickstart
+
 # 分流规则库与代理内核模块
 v2ray-geoip
 v2ray-geosite

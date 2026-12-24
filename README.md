@@ -15,6 +15,7 @@
 - `config/target.env`：版本策略（默认 `latest` 自动拉取最新正式 Release）、目标架构与 Profile、`PKG_ARCH`、根分区大小及默认 `root` 密码（当前公开设为 `@DeepSaek`）。
 - `config/packages.txt`：需要追加或移除的软件包（每行一个，`-pkg` 表示移除默认包）。
 - `config/external-releases.txt`：每次构建自动拉取的最新外部 GitHub Release 预编译包来源（默认集成 `fw876/helloworld` 与 `jerrykuku/luci-theme-argon` 最新版）。
+- `config/external-apk-feeds.txt`：每次构建自动从外部 APK 源拉取并缓存的预编译包（默认集成 `iStore` 商店生态：`luci-app-store`、`taskd`、`luci-app-quickstart` 等）。
 - `config/disabled-services.txt`：首启默认禁用的服务列表。
 - `files/`：覆盖到固件根文件系统的配置与脚本（默认包含 `files/etc/uci-defaults/99-custom-defaults`，设置时区 `Asia/Shanghai`、简体中文界面与 LAN 地址 `10.10.10.100`）。
 - 密码覆盖方式：默认读取 `config/target.env` 中的 `ROOT_PASSWORD`；若配置了同名 GitHub Actions Secret，会优先使用 Secret。

@@ -1,0 +1,11 @@
+# 外部 APK 源预编译包（仅 OpenWrt 25.x+ 的 apk 模式启用）
+# 格式：<feed_dir_url（支持 {arch} 占位符）> <package_name>
+# 构建时自动从目录索引匹配 <package_name>-<version>.apk 并按文件缓存
+
+https://istore.istoreos.com/repo-apk/all/store luci-app-store
+https://istore.istoreos.com/repo-apk/all/store luci-lib-taskd
+https://istore.istoreos.com/repo-apk/all/store luci-lib-xterm
+https://istore.istoreos.com/repo-apk/all/store taskd
+https://istore.istoreos.com/repo-apk/all/linkease-noarch luci-app-quickstart
+https://istore.istoreos.com/repo-apk/all/linkease-noarch luci-i18n-quickstart-zh-cn
+https://istore.istoreos.com/repo-apk/{arch}/linkease-bin quickstart

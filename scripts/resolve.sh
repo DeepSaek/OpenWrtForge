@@ -6,6 +6,7 @@ TARGET_ENV="${REPO_ROOT}/config/target.env"
 PACKAGES_FILE="${REPO_ROOT}/config/packages.txt"
 CUSTOM_PKG_DIR="${REPO_ROOT}/custom-packages"
 EXT_CONFIG="${REPO_ROOT}/config/external-releases.txt"
+APK_FEEDS_CONFIG="${REPO_ROOT}/config/external-apk-feeds.txt"
 
 read_env_value() {
   local key="$1"
@@ -126,6 +127,43 @@ if [[ -f "$EXT_CONFIG" ]]; then
     tag="$(gh_api "$api_url" | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])')"
     EXTERNAL_RESOLVED+="${repo}@${tag}"$'\n'
   done < "$EXT_CONFIG"
+fi
+
+if [[ "$PKG_EXT" == "apk" && -f "$APK_FEEDS_CONFIG" ]]; then
+  apk_feed_resolved="$(
+    python3 - "$APK_FEEDS_CONFIG" "$PKG_ARCH" <<'PY'
+import re, sys, urllib.parse, urllib.request
+
+cfg_path, arch = sys.argv[1], sys.argv[2]
+cache = {}
+out = []
+with open(cfg_path, "r", encoding="utf-8") as f:
+    for raw in f:
+        line = re.sub(r"#.*$", "", raw).strip()
+        if not line:
+            continue
+        parts = line.split()
+        if len(parts) < 2:
+            continue
+        base_url = parts[0].replace("{arch}", arch).rstrip("/")
+        pkg = parts[1]
+        if base_url not in cache:
+            req = urllib.request.Request(base_url + "/", headers={"User-Agent": "OpenWrtForge"})
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                html = resp.read().decode("utf-8", errors="replace")
+            hrefs = re.findall(r'href="([^"]+)"', html)
+            cache[base_url] = [urllib.parse.unquote(h) for h in hrefs]
+        pat = re.compile(rf"^{re.escape(pkg)}-[0-9][^/]*\.apk$")
+        matches = sorted({h for h in cache[base_url] if pat.match(h)})
+        if not matches:
+            print(f"ERROR: Package '{pkg}' not found at {base_url}/", file=sys.stderr)
+            sys.exit(1)
+        out.append(f"{base_url}/{matches[-1]}")
+for item in out:
+    print(item)
+PY
+  )"
+  EXTERNAL_RESOLVED+="${apk_feed_resolved}"$'\n'
 fi
 
 EXTERNAL_HASH="$(printf '%s' "$EXTERNAL_RESOLVED" | sort | sha256sum | cut -c1-12)"

@@ -3,6 +3,7 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 EXT_CONFIG="${REPO_ROOT}/config/external-releases.txt"
+APK_FEEDS_CONFIG="${REPO_ROOT}/config/external-apk-feeds.txt"
 CACHE_EXT_DIR="${REPO_ROOT}/.cache/external"
 WORK_EXT_DIR="${REPO_ROOT}/.work/external-packages"
 SUMMARY_FILE="${REPO_ROOT}/.work/external-summary.txt"
@@ -14,7 +15,7 @@ mkdir -p "$CACHE_EXT_DIR" "$WORK_EXT_DIR"
 rm -rf "$WORK_EXT_DIR"/* "$SUMMARY_FILE"
 touch "$SUMMARY_FILE"
 
-[[ -f "$EXT_CONFIG" ]] || exit 0
+[[ -f "$EXT_CONFIG" ]] || true
 
 gh_api() {
   local url="$1"
@@ -102,6 +103,64 @@ PY
   echo "Prepared ${repo}@${tag}: ${#matched_assets[@]} package(s) (reused=${reused}, downloaded=${downloaded})" >&2
   echo "${repo}@${tag} (${#matched_assets[@]} 个 ${PKG_EXT} 包)" >> "$SUMMARY_FILE"
 done < "$EXT_CONFIG"
+
+if [[ "$PKG_EXT" == "apk" && -f "$APK_FEEDS_CONFIG" ]]; then
+  feed_list="$(
+    python3 - "$APK_FEEDS_CONFIG" "$PKG_ARCH" <<'PY'
+import re, sys, urllib.parse, urllib.request
+
+cfg_path, arch = sys.argv[1], sys.argv[2]
+cache = {}
+with open(cfg_path, "r", encoding="utf-8") as f:
+    for raw in f:
+        line = re.sub(r"#.*$", "", raw).strip()
+        if not line:
+            continue
+        parts = line.split()
+        if len(parts) < 2:
+            continue
+        base_url = parts[0].replace("{arch}", arch).rstrip("/")
+        pkg = parts[1]
+        if base_url not in cache:
+            req = urllib.request.Request(base_url + "/", headers={"User-Agent": "OpenWrtForge"})
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                html = resp.read().decode("utf-8", errors="replace")
+            hrefs = re.findall(r'href="([^"]+)"', html)
+            cache[base_url] = [urllib.parse.unquote(h) for h in hrefs]
+        pat = re.compile(rf"^{re.escape(pkg)}-[0-9][^/]*\.apk$")
+        matches = sorted({h for h in cache[base_url] if pat.match(h)})
+        if not matches:
+            print(f"ERROR: Package '{pkg}' not found at {base_url}/", file=sys.stderr)
+            sys.exit(1)
+        fname = matches[-1]
+        dl_url = f"{base_url}/{urllib.parse.quote(fname, safe='-_.~')}"
+        print(f"{fname}\t{dl_url}")
+PY
+  )"
+  feed_dest="${CACHE_EXT_DIR}/apk-feeds/${PKG_ARCH}"
+  mkdir -p "$feed_dest"
+  feed_total=0
+  feed_reused=0
+  feed_downloaded=0
+  while IFS=$'\t' read -r asset_name asset_url; do
+    [[ -n "$asset_name" ]] || continue
+    target_file="${feed_dest}/${asset_name}"
+    if [[ -s "$target_file" ]]; then
+      feed_reused=$(( feed_reused + 1 ))
+    else
+      echo "Downloading apk feed package: ${asset_name}" >&2
+      curl -fL --retry 3 --retry-delay 2 "$asset_url" -o "${target_file}.tmp"
+      mv "${target_file}.tmp" "$target_file"
+      feed_downloaded=$(( feed_downloaded + 1 ))
+    fi
+    cp -f "$target_file" "${WORK_EXT_DIR}/${asset_name}"
+    feed_total=$(( feed_total + 1 ))
+  done <<< "$feed_list"
+  if (( feed_total > 0 )); then
+    echo "Prepared apk-feeds: ${feed_total} package(s) (reused=${feed_reused}, downloaded=${feed_downloaded})" >&2
+    echo "istore.istoreos.com/repo-apk (${feed_total} 个 apk 包)" >> "$SUMMARY_FILE"
+  fi
+fi
 
 echo "External packages staged in ${WORK_EXT_DIR}:" >&2
 ls -lh "$WORK_EXT_DIR" >&2 || true
