@@ -117,6 +117,7 @@ jobs:
         run: bash scripts/build.sh
 
       - name: Upload firmware artifact
+        if: ${{ github.event_name == 'workflow_dispatch' && !inputs.publish_release }}
         uses: actions/upload-artifact@v4
         with:
           name: openwrt-${{ steps.resolve.outputs.version }}-${{ steps.resolve.outputs.target }}-${{ steps.resolve.outputs.subtarget }}-${{ steps.resolve.outputs.profile }}
