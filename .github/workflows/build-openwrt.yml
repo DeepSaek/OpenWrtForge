@@ -69,6 +69,7 @@ jobs:
       - name: Resolve OpenWrt release and ImageBuilder
         id: resolve
         env:
+          GH_TOKEN: ${{ github.token }}
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_TARGET: ${{ inputs.target }}
           INPUT_SUBTARGET: ${{ inputs.subtarget }}
@@ -82,6 +83,14 @@ jobs:
           path: .cache/ib
           key: openwrt-ib-${{ steps.resolve.outputs.version }}-${{ steps.resolve.outputs.target }}-${{ steps.resolve.outputs.subtarget }}-${{ steps.resolve.outputs.ib_file }}
 
+      - name: Restore external Release package cache
+        uses: actions/cache@v4
+        with:
+          path: .cache/external
+          key: openwrt-ext-${{ steps.resolve.outputs.version }}-${{ steps.resolve.outputs.pkg_arch }}-${{ steps.resolve.outputs.pkg_ext }}-${{ steps.resolve.outputs.external_hash }}
+          restore-keys: |
+            openwrt-ext-${{ steps.resolve.outputs.version }}-${{ steps.resolve.outputs.pkg_arch }}-${{ steps.resolve.outputs.pkg_ext }}-
+
       - name: Restore package download cache (dl)
         uses: actions/cache@v4
         with:
@@ -92,10 +101,13 @@ jobs:
 
       - name: Build firmware image
         env:
+          GH_TOKEN: ${{ github.token }}
           OPENWRT_VERSION: ${{ steps.resolve.outputs.version }}
           TARGET: ${{ steps.resolve.outputs.target }}
           SUBTARGET: ${{ steps.resolve.outputs.subtarget }}
           PROFILE: ${{ steps.resolve.outputs.profile }}
+          PKG_ARCH: ${{ steps.resolve.outputs.pkg_arch }}
+          PKG_EXT: ${{ steps.resolve.outputs.pkg_ext }}
           ROOTFS_PARTSIZE: ${{ steps.resolve.outputs.rootfs_partsize }}
           BASE_URL: ${{ steps.resolve.outputs.base_url }}
           IB_FILE: ${{ steps.resolve.outputs.ib_file }}

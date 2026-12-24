@@ -15,6 +15,8 @@ DISABLED_SERVICES_FILE="${REPO_ROOT}/config/disabled-services.txt"
 : "${TARGET:?Missing TARGET}"
 : "${SUBTARGET:?Missing SUBTARGET}"
 : "${PROFILE:?Missing PROFILE}"
+: "${PKG_ARCH:?Missing PKG_ARCH}"
+: "${PKG_EXT:?Missing PKG_EXT}"
 : "${BASE_URL:?Missing BASE_URL}"
 : "${IB_FILE:?Missing IB_FILE}"
 : "${IB_DIR:?Missing IB_DIR}"
@@ -89,17 +91,28 @@ if [[ -d "${IB_PATH}/dl" && ! -L "${IB_PATH}/dl" ]]; then
 fi
 ln -s "$CACHE_DL_DIR" "${IB_PATH}/dl"
 
-# Copy custom local packages (.apk / .ipk) if provided.
-CUSTOM_PKG_COUNT=0
-if [[ -d "$CUSTOM_PKG_DIR" ]]; then
-  mapfile -t custom_pkgs < <(find "$CUSTOM_PKG_DIR" -maxdepth 1 -type f \( -name '*.apk' -o -name '*.ipk' \) | sort)
-  CUSTOM_PKG_COUNT="${#custom_pkgs[@]}"
-  if (( CUSTOM_PKG_COUNT > 0 )); then
-    mkdir -p "${IB_PATH}/packages"
-    cp -f "${custom_pkgs[@]}" "${IB_PATH}/packages/"
-    echo "Copied ${CUSTOM_PKG_COUNT} custom package(s) into packages/."
-  fi
+# Fetch prebuilt packages from external GitHub Releases (cached under .cache/external).
+EXT_SUMMARY=""
+EXT_PKG_DIR="${WORK_DIR}/external-packages"
+EXT_SUMMARY_FILE="${WORK_DIR}/external-summary.txt"
+PKG_ARCH="$PKG_ARCH" PKG_EXT="$PKG_EXT" bash "${REPO_ROOT}/scripts/fetch-external-packages.sh"
+if [[ -f "$EXT_SUMMARY_FILE" ]]; then
+  EXT_SUMMARY="$(paste -sd'、' "$EXT_SUMMARY_FILE" || true)"
 fi
+
+# Copy external release packages and custom local packages (.apk / .ipk) if provided.
+CUSTOM_PKG_COUNT=0
+for pkg_src_dir in "$EXT_PKG_DIR" "$CUSTOM_PKG_DIR"; do
+  if [[ -d "$pkg_src_dir" ]]; then
+    mapfile -t found_pkgs < <(find "$pkg_src_dir" -maxdepth 1 -type f \( -name '*.apk' -o -name '*.ipk' \) | sort)
+    if (( ${#found_pkgs[@]} > 0 )); then
+      mkdir -p "${IB_PATH}/packages"
+      cp -f "${found_pkgs[@]}" "${IB_PATH}/packages/"
+      CUSTOM_PKG_COUNT=$(( CUSTOM_PKG_COUNT + ${#found_pkgs[@]} ))
+      echo "Copied ${#found_pkgs[@]} package(s) from ${pkg_src_dir} into packages/."
+    fi
+  fi
+done
 
 # Stage custom rootfs overlay files (exclude .gitkeep).
 STAGE_FILES="${WORK_DIR}/files-staging"
@@ -168,7 +181,8 @@ NOTES_FILE="${WORK_DIR}/release-notes.md"
   echo "| 打包耗时 | \`${BUILD_SECONDS}s\` |"
   echo "| 追加/移除包 | \`${PACKAGES:-无（官方默认）}\` |"
   echo "| 禁用服务 | \`${DISABLED_SERVICES:-无}\` |"
-  echo "| 本地自定义包数量 | \`${CUSTOM_PKG_COUNT}\` |"
+  echo "| 外部 Release 包 | \`${EXT_SUMMARY:-无}\` |"
+  echo "| 本地/外部包总数 | \`${CUSTOM_PKG_COUNT}\` |"
   echo ""
   echo "### 产物文件"
   echo ""
