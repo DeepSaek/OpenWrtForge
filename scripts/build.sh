@@ -90,7 +90,7 @@ if [[ "${TARGET}/${SUBTARGET}" == "x86/64" && -f "${IB_PATH}/.config" ]]; then
     local sym="$1"
     local cfg="${IB_PATH}/.config"
     if grep -qE "^(# )?${sym}(=.*| is not set)$" "$cfg"; then
-      sed -i -E "s|^(# )?${sym}(=.*| is not set)$|${sym}=y|" "$cfg"
+      sed -i -E "s/^(# )?${sym}(=.*| is not set)$/${sym}=y/" "$cfg"
     else
       echo "${sym}=y" >> "$cfg"
     fi
