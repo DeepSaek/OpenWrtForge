@@ -232,6 +232,23 @@ fi
 PACKAGES="$(read_list_file "$PACKAGES_FILE")"
 DISABLED_SERVICES="$(read_list_file "$DISABLED_SERVICES_FILE")"
 
+# Fix OpenWrt 25.12 ImageBuilder FormatPackages bug where pkg_ver leaks across loop iterations
+# when any package uses "pkg=version" pinning before subsequent packages.
+if [[ -f "${IB_PATH}/Makefile" ]]; then
+  python3 - "${IB_PATH}/Makefile" <<'PY'
+import sys
+path = sys.argv[1]
+old = "$(if $(findstring =,$(pkg)),$(eval pkg_ver:==$(lastword $(subst =, ,$(pkg)))))"
+new = "$(eval pkg_ver:=)" + old
+with open(path, "r", encoding="utf-8") as f:
+    text = f.read()
+if old in text and new not in text:
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text.replace(old, new, 1))
+    print("Patched ImageBuilder FormatPackages loop (reset pkg_ver per package).")
+PY
+fi
+
 # Apply exact "pkg=version" pins for packages marked with "pin" in external-releases.txt.
 if [[ -n "$PACKAGES" && -s "$PIN_MAP_FILE" ]]; then
   declare -A PIN_MAP=()
