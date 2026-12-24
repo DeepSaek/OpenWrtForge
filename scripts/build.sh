@@ -160,10 +160,24 @@ if [[ -d "$FILES_DIR" ]]; then
   rsync -a --exclude='.gitkeep' "${FILES_DIR}/" "${STAGE_FILES}/"
 fi
 
-# Optionally inject root password hash from GitHub Secret ROOT_PASSWORD (never committed or logged).
-ROOT_PW_STATUS="空（未设置 ROOT_PASSWORD Secret）"
-if [[ -n "${ROOT_PASSWORD:-}" ]]; then
-  pw_hash="$(openssl passwd -5 "$ROOT_PASSWORD")"
+# Read optional default root password from env (e.g. GitHub Secret) or config/target.env.
+ROOT_PW_VALUE="${ROOT_PASSWORD:-}"
+if [[ -z "$ROOT_PW_VALUE" && -f "${REPO_ROOT}/config/target.env" ]]; then
+  ROOT_PW_VALUE="$(
+    tr -d '\r' < "${REPO_ROOT}/config/target.env" \
+      | grep -E '^[[:space:]]*ROOT_PASSWORD=' \
+      | tail -n 1 \
+      | sed -E 's/^[[:space:]]*ROOT_PASSWORD=[[:space:]]*//' \
+      | sed -E 's/^"(.*)"$/\1/; s/^'\''(.*)'\''$/\1/' || true
+  )"
+  ROOT_PW_SOURCE="config/target.env"
+else
+  ROOT_PW_SOURCE="env/Secret"
+fi
+
+ROOT_PW_STATUS="空"
+if [[ -n "$ROOT_PW_VALUE" ]]; then
+  pw_hash="$(openssl passwd -5 "$ROOT_PW_VALUE")"
   mkdir -p "${STAGE_FILES}/etc/uci-defaults"
   cat > "${STAGE_FILES}/etc/uci-defaults/98-set-root-password" <<EOF
 #!/bin/sh
@@ -172,7 +186,11 @@ sed -i "s|^root:[^:]*:|root:\${HASH}:|" /etc/shadow
 exit 0
 EOF
   chmod 0755 "${STAGE_FILES}/etc/uci-defaults/98-set-root-password"
-  ROOT_PW_STATUS="已通过 Secret 注入"
+  if [[ "$ROOT_PW_SOURCE" == "config/target.env" ]]; then
+    ROOT_PW_STATUS="${ROOT_PW_VALUE}"
+  else
+    ROOT_PW_STATUS="已通过 Secret 注入"
+  fi
 fi
 
 if [[ -d "${STAGE_FILES}/etc/uci-defaults" ]]; then
