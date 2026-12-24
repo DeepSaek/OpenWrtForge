@@ -22,7 +22,7 @@
 - `custom-packages/`：第三方或自编 `.apk` / `.ipk` 包存放目录。
 - `scripts/resolve.sh`：自动解析最新正式版 Release、ImageBuilder 下载地址、包格式/架构与外部 Release tag（兼容 `.tar.zst` 与 `.tar.xz`）。
 - `scripts/fetch-external-packages.sh`：拉取并缓存外部 GitHub Release 中匹配当前架构的预编译包。
-- `scripts/build.sh`：校验下载、挂载缓存、打包固件并输出构建摘要。
+- `scripts/build.sh`：校验下载、挂载缓存、打包固件（`x86/64` 自动输出 `ext4`/`squashfs` 的 `.img.gz`、`.qcow2`、`.vdi`、`.vhdx`、`.vmdk`、`ISO` 与 `rootfs.cpio.gz` 并刷新 `sha256sums`）并输出构建摘要。
 
 ## 使用方式
 

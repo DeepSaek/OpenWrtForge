@@ -84,6 +84,23 @@ if [[ ! -d "$IB_PATH" ]]; then
   exit 1
 fi
 
+# Enable extra x86/64 image formats natively when supported by ImageBuilder.
+if [[ "${TARGET}/${SUBTARGET}" == "x86/64" && -f "${IB_PATH}/.config" ]]; then
+  set_kconfig_y() {
+    local sym="$1"
+    local cfg="${IB_PATH}/.config"
+    if grep -qE "^(# )?${sym}(=.*| is not set)$" "$cfg"; then
+      sed -i -E "s|^(# )?${sym}(=.*| is not set)$|${sym}=y|" "$cfg"
+    else
+      echo "${sym}=y" >> "$cfg"
+    fi
+  }
+  for sym in CONFIG_ISO_IMAGES CONFIG_VDI_IMAGES CONFIG_VMDK_IMAGES CONFIG_VHDX_IMAGES CONFIG_QCOW2_IMAGES CONFIG_TARGET_ROOTFS_CPIOGZ; do
+    set_kconfig_y "$sym"
+  done
+  echo "Enabled extra x86/64 image options in ImageBuilder .config."
+fi
+
 # Preserve any pre-populated files inside ImageBuilder's dl/, then symlink dl/ to cached dir.
 if [[ -d "${IB_PATH}/dl" && ! -L "${IB_PATH}/dl" ]]; then
   cp -an "${IB_PATH}/dl/." "${CACHE_DL_DIR}/" || true
@@ -234,6 +251,88 @@ if [[ ! -d "$OUTPUT_DIR" ]]; then
 fi
 
 rsync -a --exclude='packages/' "${OUTPUT_DIR}/" "${DIST_DIR}/"
+
+# Ensure all x86/64 virtual disk formats and rootfs.cpio.gz exist (fallback when ImageBuilder omits them).
+if [[ "${TARGET}/${SUBTARGET}" == "x86/64" ]]; then
+  ensure_vm_formats() {
+    local base_prefix="$1"
+    local compress="$2" # "gz" or "none"
+    local img_gz="${DIST_DIR}/${base_prefix}.img.gz"
+    [[ -f "$img_gz" ]] || return 0
+
+    local raw_tmp="${WORK_DIR}/${base_prefix}.img"
+    local need_raw=0
+    local fmt out_file
+    for fmt in qcow2 vdi vhdx vmdk; do
+      if [[ "$compress" == "gz" ]]; then
+        out_file="${DIST_DIR}/${base_prefix}.${fmt}.gz"
+      else
+        out_file="${DIST_DIR}/${base_prefix}.${fmt}"
+      fi
+      [[ -f "$out_file" ]] || need_raw=1
+    done
+    (( need_raw == 1 )) || return 0
+
+    echo "Decompressing ${base_prefix}.img.gz for virtual disk conversion..."
+    gzip -dc "$img_gz" > "$raw_tmp"
+
+    for fmt in qcow2 vdi vhdx vmdk; do
+      if [[ "$compress" == "gz" ]]; then
+        out_file="${DIST_DIR}/${base_prefix}.${fmt}.gz"
+        raw_out="${WORK_DIR}/${base_prefix}.${fmt}"
+      else
+        out_file="${DIST_DIR}/${base_prefix}.${fmt}"
+        raw_out="$out_file"
+      fi
+      # If ImageBuilder produced the opposite compression state, normalize it.
+      if [[ "$compress" == "gz" && ! -f "$out_file" && -f "${DIST_DIR}/${base_prefix}.${fmt}" ]]; then
+        gzip -f "${DIST_DIR}/${base_prefix}.${fmt}"
+        continue
+      fi
+      if [[ -f "$out_file" ]]; then
+        continue
+      fi
+      echo "Converting ${base_prefix}.img -> ${fmt}"
+      case "$fmt" in
+        vhdx)
+          qemu-img convert -f raw -O vhdx -o subformat=dynamic "$raw_tmp" "$raw_out"
+          ;;
+        *)
+          qemu-img convert -f raw -O "$fmt" "$raw_tmp" "$raw_out"
+          ;;
+      esac
+      if [[ "$compress" == "gz" ]]; then
+        gzip -f -c "$raw_out" > "$out_file"
+        rm -f "$raw_out"
+      fi
+    done
+    rm -f "$raw_tmp"
+  }
+
+  BASE_IMG_PREFIX="openwrt-${OPENWRT_VERSION}-${TARGET}-${SUBTARGET}-${PROFILE}"
+  ensure_vm_formats "${BASE_IMG_PREFIX}-ext4-combined" "gz"
+  ensure_vm_formats "${BASE_IMG_PREFIX}-ext4-combined-efi" "gz"
+  ensure_vm_formats "${BASE_IMG_PREFIX}-squashfs-combined" "none"
+  ensure_vm_formats "${BASE_IMG_PREFIX}-squashfs-combined-efi" "none"
+
+  CPIO_OUT="${DIST_DIR}/openwrt-${OPENWRT_VERSION}-${TARGET}-${SUBTARGET}-rootfs.cpio.gz"
+  TAR_SRC="${DIST_DIR}/${BASE_IMG_PREFIX}-rootfs.tar.gz"
+  if [[ ! -f "$CPIO_OUT" && -f "$TAR_SRC" ]]; then
+    echo "Generating $(basename "$CPIO_OUT") from $(basename "$TAR_SRC")..."
+    cpio_stage="${WORK_DIR}/cpio-staging"
+    rm -rf "$cpio_stage"
+    mkdir -p "$cpio_stage"
+    tar -xzf "$TAR_SRC" -C "$cpio_stage"
+    ( cd "$cpio_stage" && find . -print0 | cpio --null -o -H newc --quiet | gzip -n > "$CPIO_OUT" )
+    rm -rf "$cpio_stage"
+  fi
+
+  # Refresh sha256sums across all final artifacts in dist/.
+  (
+    cd "$DIST_DIR"
+    find . -maxdepth 1 -type f ! -name 'sha256sums' -printf '%P\n' | sort | xargs sha256sum > sha256sums
+  )
+fi
 
 echo "Cache usage:"
 du -sh "$CACHE_IB_DIR" "$CACHE_DL_DIR" || true
