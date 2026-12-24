@@ -97,7 +97,7 @@ EXT_PKG_DIR="${WORK_DIR}/external-packages"
 EXT_SUMMARY_FILE="${WORK_DIR}/external-summary.txt"
 PKG_ARCH="$PKG_ARCH" PKG_EXT="$PKG_EXT" bash "${REPO_ROOT}/scripts/fetch-external-packages.sh"
 if [[ -f "$EXT_SUMMARY_FILE" ]]; then
-  EXT_SUMMARY="$(paste -sd'、' "$EXT_SUMMARY_FILE" || true)"
+  EXT_SUMMARY="$(paste -sd';' "$EXT_SUMMARY_FILE" | sed 's/;/、/g' || true)"
 fi
 
 # Copy external release packages and custom local packages (.apk / .ipk) if provided.
