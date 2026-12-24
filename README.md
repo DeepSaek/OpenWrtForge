@@ -17,7 +17,7 @@
 - `config/external-releases.txt`：每次构建自动拉取的最新外部 GitHub Release 预编译包来源（默认集成 `fw876/helloworld` 与 `jerrykuku/luci-theme-argon` 最新版，支持 `pin` 强制锁定外部版本）。
 - `config/external-apk-feeds.txt`：每次构建自动从外部 APK 源拉取并缓存的预编译包（默认集成 `iStore` 商店生态：`luci-app-store`、`taskd`、`luci-app-quickstart` 等）。
 - `config/disabled-services.txt`：首启默认禁用的服务列表。
-- `files/`：覆盖到固件根文件系统的配置与脚本（默认包含 `files/etc/uci-defaults/99-custom-defaults`，设置时区 `Asia/Shanghai`、简体中文界面与 LAN 地址 `10.10.10.100`）。
+- `files/`：覆盖到固件根文件系统的配置与脚本（默认包含 `files/etc/uci-defaults/99-custom-defaults`：旁路由模式 `10.10.10.100/24`、网关 `10.10.10.1`、阿里 DNS `223.5.5.5`/`223.6.6.6`、关闭 LAN DHCPv4/v6/RA、开启 LAN 动态伪装与 MSS 钳制、时区 `Asia/Shanghai`、简体中文及 Argon 主题）。
 - 密码覆盖方式：默认读取 `config/target.env` 中的 `ROOT_PASSWORD`；若配置了同名 GitHub Actions Secret，会优先使用 Secret。
 - `custom-packages/`：第三方或自编 `.apk` / `.ipk` 包存放目录。
 - `scripts/resolve.sh`：自动解析最新正式版 Release、ImageBuilder 下载地址、包格式/架构与外部 Release tag（兼容 `.tar.zst` 与 `.tar.xz`）。

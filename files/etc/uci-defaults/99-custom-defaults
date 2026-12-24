@@ -1,20 +1,45 @@
 #!/bin/sh
 
-# 时区设为 Asia/Shanghai
+# 1. 时区设为 Asia/Shanghai
 uci -q set system.@system[0].zonename='Asia/Shanghai'
 uci -q set system.@system[0].timezone='CST-8'
 uci -q commit system
 
-# LuCI 界面默认语言设为简体中文，如已安装 Argon 主题则设为默认
+# 2. LuCI 界面默认语言设为简体中文，如已安装 Argon 主题则设为默认
 uci -q set luci.main.lang='zh_cn'
 if [ -d /www/luci-static/argon ]; then
   uci -q set luci.main.mediaurlbase='/luci-static/argon'
 fi
 uci -q commit luci
 
-# 默认 LAN 管理地址设为 10.10.10.100
+# 3. 旁路由 LAN 配置（静态 IP 10.10.10.100/24，网关指向主路由 10.10.10.1，阿里 DNS）
+uci -q set network.lan.proto='static'
 uci -q set network.lan.ipaddr='10.10.10.100'
 uci -q set network.lan.netmask='255.255.255.0'
+uci -q set network.lan.gateway='10.10.10.1'
+uci -q delete network.lan.dns
+uci -q add_list network.lan.dns='223.5.5.5'
+uci -q add_list network.lan.dns='223.6.6.6'
 uci -q commit network
+
+# 4. 关闭 LAN 口 DHCPv4 / DHCPv6 / RA / NDP（避免与主路由冲突）
+uci -q set dhcp.lan.ignore='1'
+uci -q set dhcp.lan.dhcpv4='disabled'
+uci -q set dhcp.lan.dhcpv6='disabled'
+uci -q set dhcp.lan.ra='disabled'
+uci -q set dhcp.lan.ndp='disabled'
+uci -q commit dhcp
+
+# 5. 单臂旁路由防火墙：在 lan 区域开启 IP 动态伪装与 MSS 钳制
+i=0
+while uci -q get "firewall.@zone[$i]" >/dev/null 2>&1; do
+  if [ "$(uci -q get "firewall.@zone[$i].name")" = "lan" ]; then
+    uci -q set "firewall.@zone[$i].masq=1"
+    uci -q set "firewall.@zone[$i].mtu_fix=1"
+    break
+  fi
+  i=$((i + 1))
+done
+uci -q commit firewall
 
 exit 0
