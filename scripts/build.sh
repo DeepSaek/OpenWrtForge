@@ -154,30 +154,33 @@ find "$CACHE_DL_DIR" -maxdepth 3 -type f | head -n 20 || true
 echo "Built artifacts:"
 ls -lh "$DIST_DIR"
 
+NOTES_FILE="${WORK_DIR}/release-notes.md"
+{
+  echo "## OpenWrt ${OPENWRT_VERSION} 构建完成"
+  echo ""
+  echo "| 项目 | 值 |"
+  echo "| --- | --- |"
+  echo "| 版本 | \`${OPENWRT_VERSION}\` |"
+  echo "| 目标 | \`${TARGET}/${SUBTARGET}\` |"
+  echo "| Profile | \`${PROFILE}\` |"
+  echo "| 根分区大小 | \`${ROOTFS_PARTSIZE:-官方默认}\` |"
+  echo "| ImageBuilder 缓存 | \`${IB_CACHE_STATUS}\` |"
+  echo "| 打包耗时 | \`${BUILD_SECONDS}s\` |"
+  echo "| 追加/移除包 | \`${PACKAGES:-无（官方默认）}\` |"
+  echo "| 禁用服务 | \`${DISABLED_SERVICES:-无}\` |"
+  echo "| 本地自定义包数量 | \`${CUSTOM_PKG_COUNT}\` |"
+  echo ""
+  echo "### 产物文件"
+  echo ""
+  echo "| 文件名 | 大小 |"
+  echo "| --- | --- |"
+  while IFS= read -r f; do
+    fname="$(basename "$f")"
+    fsize="$(du -h "$f" | cut -f1)"
+    echo "| \`${fname}\` | \`${fsize}\` |"
+  done < <(find "$DIST_DIR" -maxdepth 1 -type f | sort)
+} > "$NOTES_FILE"
+
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-  {
-    echo "## OpenWrt ${OPENWRT_VERSION} 构建完成"
-    echo ""
-    echo "| 项目 | 值 |"
-    echo "| --- | --- |"
-    echo "| 版本 | \`${OPENWRT_VERSION}\` |"
-    echo "| 目标 | \`${TARGET}/${SUBTARGET}\` |"
-    echo "| Profile | \`${PROFILE}\` |"
-    echo "| 根分区大小 | \`${ROOTFS_PARTSIZE:-官方默认}\` |"
-    echo "| ImageBuilder 缓存 | \`${IB_CACHE_STATUS}\` |"
-    echo "| 打包耗时 | \`${BUILD_SECONDS}s\` |"
-    echo "| 追加/移除包 | \`${PACKAGES:-无（官方默认）}\` |"
-    echo "| 禁用服务 | \`${DISABLED_SERVICES:-无}\` |"
-    echo "| 本地自定义包数量 | \`${CUSTOM_PKG_COUNT}\` |"
-    echo ""
-    echo "### 产物文件"
-    echo ""
-    echo "| 文件名 | 大小 |"
-    echo "| --- | --- |"
-    while IFS= read -r f; do
-      fname="$(basename "$f")"
-      fsize="$(du -h "$f" | cut -f1)"
-      echo "| \`${fname}\` | \`${fsize}\` |"
-    done < <(find "$DIST_DIR" -maxdepth 1 -type f | sort)
-  } >> "$GITHUB_STEP_SUMMARY"
+  cat "$NOTES_FILE" >> "$GITHUB_STEP_SUMMARY"
 fi

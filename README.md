@@ -24,4 +24,5 @@
 
 - 推送 `config/`、`files/`、`custom-packages/`、`scripts/` 或工作流文件的改动到 `main` 分支即可自动触发构建。
 - 也可以在 GitHub Actions 页面手动触发 `Build OpenWrt`，临时覆盖版本号、目标设备或分区大小。
-- 构建完成后可在对应运行记录的 Artifacts 中下载固件、`sha256sums` 与清单文件。
+- 构建完成后会自动发布至 GitHub Releases（标签格式 `openwrt-<版本>-<target>-<subtarget>-<profile>-b<运行号>`），同时在对应 Actions 运行记录的 Artifacts 中保留 14 天。
+- 手动触发时可通过 `publish_release` 开关决定是否发布到 Release。

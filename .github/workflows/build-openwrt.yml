@@ -28,6 +28,11 @@ on:
         required: false
         default: ""
         type: string
+      publish_release:
+        description: "Publish built firmware images to GitHub Release"
+        required: false
+        default: true
+        type: boolean
   push:
     branches:
       - main
@@ -39,7 +44,7 @@ on:
       - ".github/workflows/build-openwrt.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: openwrt-build-${{ github.ref }}
@@ -105,3 +110,22 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish GitHub Release
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPENWRT_VERSION: ${{ steps.resolve.outputs.version }}
+          TARGET: ${{ steps.resolve.outputs.target }}
+          SUBTARGET: ${{ steps.resolve.outputs.subtarget }}
+          PROFILE: ${{ steps.resolve.outputs.profile }}
+        run: |
+          TAG="openwrt-${OPENWRT_VERSION}-${TARGET}-${SUBTARGET}-${PROFILE}-b${GITHUB_RUN_NUMBER}"
+          TITLE="OpenWrt ${OPENWRT_VERSION} (${TARGET}/${SUBTARGET}/${PROFILE}) #${GITHUB_RUN_NUMBER}"
+          mapfile -t ASSETS < <(find dist -maxdepth 1 -type f | sort)
+          gh release create "$TAG" "${ASSETS[@]}" \
+            --target "$GITHUB_SHA" \
+            --title "$TITLE" \
+            --notes-file .work/release-notes.md \
+            --latest
+          echo "Published release: $TAG"
