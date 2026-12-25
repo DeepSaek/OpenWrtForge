@@ -120,11 +120,27 @@ if [[ -f "$EXT_CONFIG" ]]; then
     ref="$(printf '%s' "$line" | awk '{print $2}')"
     ref="${ref:-latest}"
     if [[ "$ref" == "latest" ]]; then
-      api_url="https://api.github.com/repos/${repo}/releases/latest"
+      api_url="https://api.github.com/repos/${repo}/releases?per_page=15"
+      tag="$(gh_api "$api_url" | python3 -c '
+import json, sys
+arch, ext = sys.argv[1], sys.argv[2]
+arch_suffix = f"_{arch}.{ext}"
+for rel in json.load(sys.stdin):
+    if rel.get("draft") or rel.get("prerelease"):
+        continue
+    for a in rel.get("assets", []):
+        name = a.get("name", "")
+        if not name.endswith(f".{ext}"):
+            continue
+        if name.endswith(arch_suffix) or (ext == "apk" and "_" not in name) or (ext == "ipk" and name.endswith("_all.ipk")):
+            print(rel["tag_name"])
+            sys.exit(0)
+sys.exit(1)
+' "$PKG_ARCH" "$PKG_EXT")"
     else
       api_url="https://api.github.com/repos/${repo}/releases/tags/${ref}"
+      tag="$(gh_api "$api_url" | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])')"
     fi
-    tag="$(gh_api "$api_url" | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])')"
     EXTERNAL_RESOLVED+="${repo}@${tag}"$'\n'
   done < "$EXT_CONFIG"
 fi

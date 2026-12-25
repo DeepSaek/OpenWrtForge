@@ -36,15 +36,34 @@ while IFS= read -r raw_line || [[ -n "$raw_line" ]]; do
   mode="$(printf '%s' "$line" | awk '{print $3}')"
   ref="${ref:-latest}"
 
-  if [[ "$ref" == "latest" ]]; then
-    api_url="https://api.github.com/repos/${repo}/releases/latest"
-  else
-    api_url="https://api.github.com/repos/${repo}/releases/tags/${ref}"
-  fi
-
   echo "Fetching release metadata: ${repo} (${ref})" >&2
   rel_json_file="${WORK_EXT_DIR}/.release.json"
-  gh_api "$api_url" > "$rel_json_file"
+  if [[ "$ref" == "latest" ]]; then
+    gh_api "https://api.github.com/repos/${repo}/releases?per_page=15" > "${rel_json_file}.list"
+    python3 - "${rel_json_file}.list" "$rel_json_file" "$PKG_ARCH" "$PKG_EXT" <<'PY'
+import json, sys
+list_path, out_path, arch, ext = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+arch_suffix = f"_{arch}.{ext}"
+with open(list_path, "r", encoding="utf-8") as f:
+    releases = json.load(f)
+for rel in releases:
+    if rel.get("draft") or rel.get("prerelease"):
+        continue
+    for asset in rel.get("assets", []):
+        name = asset.get("name", "")
+        if not name.endswith(f".{ext}"):
+            continue
+        if name.endswith(arch_suffix) or (ext == "apk" and "_" not in name) or (ext == "ipk" and name.endswith("_all.ipk")):
+            with open(out_path, "w", encoding="utf-8") as out:
+                json.dump(rel, out)
+            sys.exit(0)
+print(f"ERROR: No release with matching .{ext} assets for arch '{arch}' found.", file=sys.stderr)
+sys.exit(1)
+PY
+    rm -f "${rel_json_file}.list"
+  else
+    gh_api "https://api.github.com/repos/${repo}/releases/tags/${ref}" > "$rel_json_file"
+  fi
 
   tag="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tag_name"])' "$rel_json_file")"
   repo_slug="${repo//\//__}"
