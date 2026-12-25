@@ -20,6 +20,11 @@ tailscale
 luci-app-tailscale-community
 luci-i18n-tailscale-community-zh-cn
 
+# frp 客户端及中文界面（OpenWrt 官方源）
+frpc
+luci-app-frpc
+luci-i18n-frpc-zh-cn
+
 # iStore 商店生态（istore.istoreos.com/repo-apk）
 luci-app-store
 luci-lib-taskd
